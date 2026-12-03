@@ -135,14 +135,25 @@
         <div id="dashboard" class="hidden">
             <!-- Filter Section -->
             <div class="flex flex-col md:flex-row gap-4 mb-8">
-                <!-- Agent Multi-Select Dropdown -->
+                <!-- Agent Multi-Select Dropdown with Search -->
                 <div id="agentDropdownContainer" class="relative w-full md:w-1/3">
                     <button id="agentDropdownBtn" class="filter-select flex justify-between items-center" onclick="toggleDropdown()">
                         <span id="dropdownBtnText">Select Agents (0)</span>
                         <span class="text-[#ea580c] font-black text-xl">▾</span>
                     </button>
-                    <div id="agentDropdownList" class="hidden absolute z-50 bg-white border border-slate-300 w-full mt-2 rounded-xl shadow-[0_10px_25px_rgba(0,0,0,0.15)] max-h-64 overflow-y-auto p-2">
-                        <!-- Checkboxes injected here -->
+                    <div id="agentDropdownList" class="hidden absolute z-50 bg-white border border-slate-300 w-full mt-2 rounded-xl shadow-[0_10px_25px_rgba(0,0,0,0.15)] max-h-80 overflow-y-auto p-2">
+                        <!-- Search & Checkboxes injected here -->
+                    </div>
+                </div>
+
+                <!-- Teamwise Filter Dropdown -->
+                <div id="teamDropdownContainer" class="relative w-full md:w-1/3">
+                    <button id="teamDropdownBtn" class="filter-select flex justify-between items-center" onclick="toggleTeamDropdown()">
+                        <span id="teamDropdownBtnText">Select Team (All)</span>
+                        <span class="text-[#1e3a8a] font-black text-xl">▾</span>
+                    </button>
+                    <div id="teamDropdownList" class="hidden absolute z-50 bg-white border border-slate-300 w-full mt-2 rounded-xl shadow-[0_10px_25px_rgba(0,0,0,0.15)] max-h-72 overflow-y-auto p-2">
+                        <!-- Teams injected here -->
                     </div>
                 </div>
             </div>
@@ -182,19 +193,84 @@
     </div>
 
     <script>
+        // Exact Team & 26 Agents Mapping from 1st Image
+        const TEAM_MAPPING = {
+            "TEAM JITENDRA": [
+                "Saurav Pal",
+                "Renu Gupta",
+                "Md anas",
+                "Shivam verma",
+                "Jogender singh"
+            ],
+            "TEAM DEEPTI": [
+                "Pooja Rathore",
+                "ROSHNI PRAJAPATI",
+                "GARVIT JHA",
+                "Renu Rani",
+                "Puja Chauhan",
+                "Rajni Saini"
+            ],
+            "TEAM RAVI": [
+                "Rajendra Mourya",
+                "Jyoti Singh unit 2",
+                "Apurv Acharya",
+                "Amit Sharma"
+            ],
+            "TEAM SHIVAM": [
+                "Kamni Muthoot",
+                "Chandrabhanu Sukla",
+                "Burhan",
+                "Shalini Sharma",
+                "Ashish Yadav"
+            ],
+            "TEAM ISHANT": [
+                "Harivansh Agarwal",
+                "Ayushi Saxena",
+                "Isha mehta",
+                "Ashok Pawar",
+                "Sushma Chaudhary",
+                "Smruti Rani Sahoo"
+            ]
+        };
+
+        // Create lookup map for the 26 allowed agents (normalized lowercase -> exact display name)
+        const ALLOWED_AGENTS_MAP = new Map();
+        Object.values(TEAM_MAPPING).flat().forEach(name => {
+            ALLOWED_AGENTS_MAP.set(name.toLowerCase().trim(), name);
+        });
+
+        // Master sorted list of the 26 allowed agents
+        const ALLOWED_AGENTS_LIST = Array.from(ALLOWED_AGENTS_MAP.values()).sort((a, b) => a.localeCompare(b));
+
         let rawData = [];
         let agentsList = [];
         let selectedAgents = new Set();
+        let activeTeam = "ALL";
 
         document.addEventListener('click', function(e) {
-            const container = document.getElementById('agentDropdownContainer');
-            if (container && !container.contains(e.target)) {
+            const agentContainer = document.getElementById('agentDropdownContainer');
+            if (agentContainer && !agentContainer.contains(e.target)) {
                 document.getElementById('agentDropdownList').classList.add('hidden');
+            }
+            const teamContainer = document.getElementById('teamDropdownContainer');
+            if (teamContainer && !teamContainer.contains(e.target)) {
+                document.getElementById('teamDropdownList').classList.add('hidden');
             }
         });
 
         function toggleDropdown() {
-            document.getElementById('agentDropdownList').classList.toggle('hidden');
+            document.getElementById('teamDropdownList').classList.add('hidden');
+            const list = document.getElementById('agentDropdownList');
+            list.classList.toggle('hidden');
+            if (!list.classList.contains('hidden')) {
+                const searchInput = document.getElementById('agentSearchInput');
+                if (searchInput) searchInput.focus();
+            }
+        }
+
+        function toggleTeamDropdown() {
+            document.getElementById('agentDropdownList').classList.add('hidden');
+            document.getElementById('teamDropdownList').classList.toggle('hidden');
         }
 
         document.getElementById('csvFileInput').addEventListener('change', handleFile);
@@ -203,23 +279,33 @@
         function handleFile(e) {
             const file = e.target.files[0];
             if (file) {
-                // Using PapaParse for blazing fast CSV processing
                 Papa.parse(file, {
                     header: true,
                     skipEmptyLines: true,
                     complete: function(results) {
-                        rawData = results.data.filter(r => r['Agent NAme'] && r['Agent NAme'].toString().trim() !== '');
+                        // Filter CSV rows to keep ONLY the 26 mapped agents
+                        rawData = results.data.filter(r => {
+                            if (!r['Agent NAme']) return false;
+                            const normName = r['Agent NAme'].toString().trim().toLowerCase();
+                            return ALLOWED_AGENTS_MAP.has(normName);
+                        }).map(r => {
+                            // Normalize the agent name to match the canonical name in the 26-agent list
+                            const normName = r['Agent NAme'].toString().trim().toLowerCase();
+                            r._canonicalAgent = ALLOWED_AGENTS_MAP.get(normName);
+                            return r;
+                        });
                         
-                        const agentSet = new Set();
-                        rawData.forEach(r => agentSet.add(r['Agent NAme'].toString().trim()));
-                        agentsList = Array.from(agentSet).sort();
-                        
-                        buildAgentDropdown();
+                        // Always show the 26 mapped agents in the filter
+                        agentsList = [...ALLOWED_AGENTS_LIST];
                         
                         selectedAgents.clear();
-                        if(agentsList.length > 0) {
+                        if (agentsList.length > 0) {
                             selectedAgents.add(agentsList[0]);
                         }
+                        activeTeam = "CUSTOM";
+                        
+                        buildAgentDropdown();
+                        buildTeamDropdown();
                         
                         document.getElementById('welcomeScreen').classList.add('hidden');
                         document.getElementById('headerUploadBtn').classList.remove('hidden');
@@ -231,29 +317,127 @@
             }
         }
 
+        function buildTeamDropdown() {
+            const list = document.getElementById('teamDropdownList');
+            list.innerHTML = '';
+
+            // All Teams option
+            const allDiv = document.createElement('div');
+            allDiv.className = `flex items-center justify-between p-3 hover:bg-blue-50 cursor-pointer border-b-2 border-slate-200 rounded-t-lg font-black text-slate-800 ${activeTeam === 'ALL' ? 'bg-blue-50 text-[#1e3a8a]' : ''}`;
+            allDiv.innerHTML = `<span>ALL TEAMS (26 Agents)</span>`;
+            allDiv.onclick = () => selectTeam('ALL');
+            list.appendChild(allDiv);
+
+            // Individual Teams from 1st Image
+            Object.keys(TEAM_MAPPING).forEach(teamName => {
+                const count = TEAM_MAPPING[teamName].length;
+                const div = document.createElement('div');
+                div.className = `flex items-center justify-between p-3 hover:bg-blue-50 cursor-pointer rounded-lg mt-1 font-bold text-slate-700 ${activeTeam === teamName ? 'bg-blue-100 text-[#1e3a8a] font-black' : ''}`;
+                div.innerHTML = `
+                    <span>${teamName}</span>
+                    <span class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-extrabold">${count}</span>
+                `;
+                div.onclick = () => selectTeam(teamName);
+                list.appendChild(div);
+            });
+
+            updateTeamDropdownText();
+        }
+
+        function selectTeam(teamName) {
+            activeTeam = teamName;
+            selectedAgents.clear();
+
+            if (teamName === 'ALL') {
+                agentsList.forEach(a => selectedAgents.add(a));
+            } else if (TEAM_MAPPING[teamName]) {
+                TEAM_MAPPING[teamName].forEach(a => selectedAgents.add(a));
+            }
+
+            // Sync agent checkboxes
+            const checkboxes = document.querySelectorAll('.agent-cb');
+            checkboxes.forEach(cb => {
+                cb.checked = selectedAgents.has(cb.value);
+            });
+            const selectAllCb = document.getElementById('selectAllAgents');
+            if (selectAllCb) {
+                selectAllCb.checked = (selectedAgents.size === agentsList.length);
+            }
+
+            document.getElementById('teamDropdownList').classList.add('hidden');
+            buildTeamDropdown();
+            updateDashboard();
+        }
+
+        function updateTeamDropdownText() {
+            const btnText = document.getElementById('teamDropdownBtnText');
+            if (activeTeam === 'ALL') {
+                btnText.textContent = "All Teams (26)";
+            } else if (TEAM_MAPPING[activeTeam]) {
+                btnText.textContent = `${activeTeam} (${TEAM_MAPPING[activeTeam].length})`;
+            } else {
+                btnText.textContent = "Select Team";
+            }
+        }
+
         function buildAgentDropdown() {
             const list = document.getElementById('agentDropdownList');
             list.innerHTML = '';
+
+            // Sticky Search Box inside Agent Dropdown
+            const searchWrapper = document.createElement('div');
+            searchWrapper.className = 'sticky top-0 bg-white pb-2 pt-1 px-1 z-20 border-b border-slate-200';
+            searchWrapper.innerHTML = `
+                <input 
+                    type="text" 
+                    id="agentSearchInput" 
+                    placeholder="🔍 Search agent name..." 
+                    class="w-full px-3 py-2 text-sm font-bold text-slate-700 bg-slate-100 border border-slate-300 rounded-lg focus:outline-none focus:border-[#ea580c] focus:bg-white"
+                    oninput="filterAgentCheckboxes(this.value)"
+                    onclick="event.stopPropagation()"
+                >
+            `;
+            list.appendChild(searchWrapper);
             
+            // Select All Option
             const selectAllDiv = document.createElement('div');
-            selectAllDiv.className = 'flex items-center gap-3 p-3 hover:bg-slate-100 cursor-pointer border-b-2 border-slate-200 rounded-t-lg';
+            selectAllDiv.id = 'selectAllContainer';
+            selectAllDiv.className = 'flex items-center gap-3 p-2.5 hover:bg-slate-100 cursor-pointer border-b-2 border-slate-200';
             selectAllDiv.innerHTML = `
                 <input type="checkbox" id="selectAllAgents" class="w-5 h-5 cursor-pointer accent-[#ea580c]" onchange="toggleSelectAll(this)">
-                <label for="selectAllAgents" class="cursor-pointer font-black text-slate-800 w-full select-none">SELECT ALL</label>
+                <label for="selectAllAgents" class="cursor-pointer font-black text-slate-800 w-full select-none text-sm">SELECT ALL (26)</label>
             `;
             list.appendChild(selectAllDiv);
 
-            agentsList.forEach(agent => {
+            // 26 Agents Checkboxes
+            agentsList.forEach((agent, idx) => {
                 const div = document.createElement('div');
-                div.className = 'flex items-center gap-3 p-2 hover:bg-slate-50 cursor-pointer rounded-lg mt-1';
+                div.className = 'agent-option-row flex items-center gap-3 p-2 hover:bg-slate-50 cursor-pointer rounded-lg mt-1';
+                div.dataset.agentName = agent.toLowerCase();
                 const isChecked = selectedAgents.has(agent) ? 'checked' : '';
+                const cbId = `cb_agent_${idx}`;
                 div.innerHTML = `
-                    <input type="checkbox" value="${agent}" id="cb_${agent}" class="agent-cb w-4 h-4 cursor-pointer accent-[#1e3a8a]" ${isChecked} onchange="handleAgentCbChange(this)">
-                    <label for="cb_${agent}" class="cursor-pointer font-bold text-slate-700 w-full select-none">${agent}</label>
+                    <input type="checkbox" value="${agent}" id="${cbId}" class="agent-cb w-4 h-4 cursor-pointer accent-[#1e3a8a]" ${isChecked} onchange="handleAgentCbChange(this)">
+                    <label for="${cbId}" class="cursor-pointer font-bold text-slate-700 w-full select-none text-sm">${agent}</label>
                 `;
                 list.appendChild(div);
             });
             updateDropdownText();
+        }
+
+        function filterAgentCheckboxes(query) {
+            const q = query.toLowerCase().trim();
+            const rows = document.querySelectorAll('.agent-option-row');
+            const selectAllContainer = document.getElementById('selectAllContainer');
+            
+            if (selectAllContainer) {
+                selectAllContainer.style.display = q === '' ? 'flex' : 'none';
+            }
+
+            rows.forEach(row => {
+                const name = row.dataset.agentName || '';
+                row.style.display = name.includes(q) ? 'flex' : 'none';
+            });
         }
 
         function toggleSelectAll(cb) {
@@ -261,10 +445,13 @@
             if(cb.checked) {
                 agentsList.forEach(a => selectedAgents.add(a));
                 checkboxes.forEach(c => c.checked = true);
+                activeTeam = 'ALL';
             } else {
                 selectedAgents.clear();
                 checkboxes.forEach(c => c.checked = false);
+                activeTeam = 'CUSTOM';
             }
+            buildTeamDropdown();
             updateDashboard();
         }
 
@@ -273,20 +460,26 @@
                 selectedAgents.add(cb.value);
             } else {
                 selectedAgents.delete(cb.value);
-                document.getElementById('selectAllAgents').checked = false;
+                const selectAllCb = document.getElementById('selectAllAgents');
+                if (selectAllCb) selectAllCb.checked = false;
             }
+            activeTeam = 'CUSTOM';
+            buildTeamDropdown();
             updateDashboard();
         }
 
         function updateDropdownText() {
             const btnText = document.getElementById('dropdownBtnText');
+            const selectAllCb = document.getElementById('selectAllAgents');
             if(selectedAgents.size === 0) {
                 btnText.textContent = "Select Agents (0)";
+                if (selectAllCb) selectAllCb.checked = false;
             } else if (selectedAgents.size === agentsList.length) {
-                btnText.textContent = "All Agents Selected";
-                document.getElementById('selectAllAgents').checked = true;
+                btnText.textContent = "All Agents Selected (26)";
+                if (selectAllCb) selectAllCb.checked = true;
             } else {
                 btnText.textContent = `Selected Agents (${selectedAgents.size})`;
+                if (selectAllCb) selectAllCb.checked = false;
             }
         }
 
@@ -296,12 +489,12 @@
             const tbody = document.getElementById('auditTableBody');
             
             if(selectedAgents.size === 0) {
-                cardsContainer.innerHTML = '<p class="text-slate-500 font-bold col-span-full">No agents selected. Please select from the dropdown.</p>';
+                cardsContainer.innerHTML = '<p class="text-slate-500 font-bold col-span-full">No agents selected. Please select from the dropdown or choose a team.</p>';
                 tbody.innerHTML = '';
                 return;
             }
             
-            const filteredData = rawData.filter(r => selectedAgents.has(r['Agent NAme'].toString().trim()));
+            const filteredData = rawData.filter(r => selectedAgents.has(r._canonicalAgent));
             
             const agentStats = {};
             selectedAgents.forEach(a => {
@@ -309,7 +502,7 @@
             });
             
             filteredData.forEach(r => {
-                const a = r['Agent NAme'].toString().trim();
+                const a = r._canonicalAgent;
                 agentStats[a].audits++;
                 
                 let fCount = parseFloat(r['FATAL COUNT']) || 0;
@@ -333,9 +526,11 @@
             });
             
             cardsContainer.innerHTML = '';
+            let hasAnyCard = false;
             selectedAgents.forEach(agent => {
                 const stats = agentStats[agent];
                 if(stats.audits === 0) return;
+                hasAnyCard = true;
                 
                 let avgQuality = stats.qualityCount > 0 ? (stats.qualitySum / stats.qualityCount).toFixed(1) : 0;
                 
@@ -367,14 +562,18 @@
                 `;
                 cardsContainer.appendChild(card);
             });
+
+            if (!hasAnyCard) {
+                cardsContainer.innerHTML = '<p class="text-slate-500 font-bold col-span-full">No audit records found in the uploaded CSV for the selected agent(s) / team.</p>';
+            }
             
             tbody.innerHTML = '';
             filteredData.forEach(r => {
                 let date = r['Date'] || r['Call Date'] || '-';
                 if (date && date.includes(' ')) {
-                    date = date.split(' ')[0]; // Basic format to remove timestamp if present
+                    date = date.split(' ')[0];
                 }
-                let agent = r['Agent NAme'] || '-';
+                let agent = r._canonicalAgent || r['Agent NAme'] || '-';
                 let qaName = r['AUDITOR Name'] || '-';
                 let emr = r['EMR Number'] || '-';
                 
