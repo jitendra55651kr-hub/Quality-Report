@@ -180,6 +180,7 @@
                                 <th class="p-4 font-black text-red-500 uppercase text-xs tracking-wider border-b-2 border-slate-200 min-w-[150px]">Fatal Reason</th>
                                 <th class="p-4 font-black text-orange-500 uppercase text-xs tracking-wider border-b-2 border-slate-200 text-center">Error Count</th>
                                 <th class="p-4 font-black text-orange-500 uppercase text-xs tracking-wider border-b-2 border-slate-200 min-w-[200px]">Error Reason</th>
+                                <th class="p-4 font-black text-amber-600 uppercase text-xs tracking-wider border-b-2 border-slate-200 text-center min-w-[140px]">Average of Error %</th>
                                 <th class="p-4 font-black text-[#1e3a8a] uppercase text-xs tracking-wider border-b-2 border-slate-200 text-center">Final Quality</th>
                             </tr>
                         </thead>
@@ -483,6 +484,21 @@
             }
         }
 
+        function getAvgErrorPercent(row, errorCount) {
+            const rawErrPct = row['Average of Error %'] ?? row['Avg Error %'] ?? row['Average Error %'] ?? row['Error %'];
+            if (rawErrPct !== undefined && rawErrPct !== null && rawErrPct.toString().trim() !== '') {
+                const str = rawErrPct.toString().trim();
+                let num = parseFloat(str.replace('%', ''));
+                if (!isNaN(num)) {
+                    if (!str.includes('%') && Math.abs(num) <= 1 && num !== 0) {
+                        num = num * 100;
+                    }
+                    return num.toFixed(1) + '%';
+                }
+            }
+            return (errorCount * 100).toFixed(1) + '%';
+        }
+
         function updateDashboard() {
             updateDropdownText();
             const cardsContainer = document.getElementById('agentCardsContainer');
@@ -584,6 +600,8 @@
                 let errorCount = parseFloat(r['Error Count']) || 0;
                 let errorReason = r['Defect details/ Remark'] || r['Remarks'] || '-';
                 if(errorReason.toString().trim() === '' || errorReason.toString().toLowerCase() === 'none') errorReason = '-';
+
+                let avgErrorPct = getAvgErrorPercent(r, errorCount);
                 
                 let finalQuality = '-';
                 let rawQ = r['Final quality'];
@@ -609,6 +627,7 @@
                     <td class="p-3 text-sm font-semibold text-slate-700 max-w-[200px] truncate" title="${fatalReason}">${fatalReason}</td>
                     <td class="p-3 text-center font-black text-lg ${errorCount > 0 ? 'text-orange-600' : 'text-slate-400'}">${errorCount}</td>
                     <td class="p-3 text-sm font-semibold text-slate-700 max-w-[250px] truncate" title="${errorReason}">${errorReason}</td>
+                    <td class="p-3 text-center font-extrabold text-base ${errorCount > 0 ? 'text-amber-600' : 'text-slate-500'} whitespace-nowrap">${avgErrorPct}</td>
                     <td class="p-3 text-center font-extrabold text-lg text-[#1e3a8a] bg-blue-50/50">${finalQuality}</td>
                 `;
                 tbody.appendChild(tr);
